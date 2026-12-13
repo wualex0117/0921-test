@@ -1,8 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { INGREDIENT_CATEGORIES } from '@/data/ingredients';
-import { Plus, X, RotateCcw, Sparkles, Check, Edit3, Tag } from 'lucide-react';
+import { compressImageForVision } from '@/lib/image';
+import { VisionIngredientsResult } from '@/types/recipe';
+import {
+  X,
+  RotateCcw,
+  Sparkles,
+  Check,
+  Edit3,
+  Tag,
+  Camera,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
 
 interface IngredientSelectorProps {
   selectedIngredients: string[];
@@ -17,11 +30,16 @@ const PRESET_EXAMPLES = [
   '半顆高麗菜、豬肉片、大蒜、醬油',
   '雞蛋2顆、白飯1碗、青蔥、黑胡椒',
   '嫩豆腐1盒、豬絞肉、豆瓣醬、生薑',
-  '義大利麵、培根2條、蒜頭、橄欖油'
+  '義大利麵、培根2條、蒜頭、橄欖油',
 ];
 
 const PRESET_PREFERENCES = [
-  '清淡少油', '微辣開胃', '15分鐘快炒', '下酒好菜', '減脂高蛋白', '便當菜推薦'
+  '清淡少油',
+  '微辣開胃',
+  '15分鐘快炒',
+  '下酒好菜',
+  '減脂高蛋白',
+  '便當菜推薦',
 ];
 
 export default function IngredientSelector({
@@ -32,7 +50,16 @@ export default function IngredientSelector({
   tastePreference,
   onChangeTastePreference,
 }: IngredientSelectorProps) {
-  const [activeCategory, setActiveCategory] = useState<string>(INGREDIENT_CATEGORIES[0].id);
+  const [activeCategory, setActiveCategory] = useState<string>(
+    INGREDIENT_CATEGORIES[0].id
+  );
+  const [isScanningPhoto, setIsScanningPhoto] = useState<boolean>(false);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [visionMessage, setVisionMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const toggleItem = (item: string) => {
     if (selectedIngredients.includes(item)) {
@@ -46,11 +73,73 @@ export default function IngredientSelector({
     onChangeSelected([]);
     onChangeFreeText('');
     onChangeTastePreference('');
+    setPhotoPreview(null);
+    setVisionMessage(null);
   };
 
   const handleRandomInspiration = () => {
-    const randomExample = PRESET_EXAMPLES[Math.floor(Math.random() * PRESET_EXAMPLES.length)];
+    const randomExample =
+      PRESET_EXAMPLES[Math.floor(Math.random() * PRESET_EXAMPLES.length)];
     onChangeFreeText(randomExample);
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsScanningPhoto(true);
+    setVisionMessage(null);
+
+    try {
+      const { base64, mimeType, previewUrl } = await compressImageForVision(file);
+      setPhotoPreview(previewUrl);
+
+      const res = await fetch('/api/vision-ingredients', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64, mimeType }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || '照片辨識失敗');
+      }
+
+      const result = data as VisionIngredientsResult;
+
+      // Merge matched presets without losing existing selections
+      if (result.matchedPresets.length > 0) {
+        const merged = Array.from(
+          new Set([...selectedIngredients, ...result.matchedPresets])
+        );
+        onChangeSelected(merged);
+      }
+
+      // Append extra items to freeText
+      if (result.extraItems.length > 0) {
+        const extraStr = result.extraItems.join('、');
+        const nextText = freeText.trim()
+          ? `${freeText.trim()}、${extraStr}`
+          : extraStr;
+        onChangeFreeText(nextText);
+      }
+
+      setVisionMessage({
+        type: 'success',
+        text: result.summary,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '照片辨識發生錯誤';
+      setVisionMessage({
+        type: 'error',
+        text: msg,
+      });
+    } finally {
+      setIsScanningPhoto(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   };
 
   return (
@@ -62,7 +151,7 @@ export default function IngredientSelector({
             <span>🥕</span> 食材與調味料選擇
           </h2>
           <p className="text-xs text-stone-500 mt-0.5">
-            可直接勾選常見食材，或在下方以文字自由補充份量與特殊調味
+            可直接勾選、文字補充，或直接拍照讓 AI 幫你辨識冰箱食材
           </p>
         </div>
 
@@ -75,7 +164,10 @@ export default function IngredientSelector({
             <Sparkles className="w-3.5 h-3.5" />
             靈感範例
           </button>
-          {(selectedIngredients.length > 0 || freeText || tastePreference) && (
+          {(selectedIngredients.length > 0 ||
+            freeText ||
+            tastePreference ||
+            photoPreview) && (
             <button
               type="button"
               onClick={handleClearAll}
@@ -86,6 +178,82 @@ export default function IngredientSelector({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Multimodal Photo Recognition Box */}
+      <div className="rounded-2xl border border-dashed border-orange-300 bg-gradient-to-r from-orange-50/60 to-amber-50/50 p-4">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handlePhotoUpload}
+          className="hidden"
+          id="fridge-photo-input"
+        />
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {photoPreview ? (
+              <img
+                src={photoPreview}
+                alt="已上傳的食材照片"
+                className="w-12 h-12 rounded-xl object-cover border border-orange-200 shrink-0"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-xl bg-orange-500/15 text-orange-600 flex items-center justify-center shrink-0">
+                <Camera className="w-5 h-5" />
+              </div>
+            )}
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs sm:text-sm font-bold text-stone-900">
+                  📸 AI 拍照辨識冰箱食材
+                </span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-200/70 text-orange-900 font-semibold">
+                  多模態視覺
+                </span>
+              </div>
+              <p className="text-[11px] text-stone-500 mt-0.5">
+                拍照或上傳冰箱/桌面食材照，自動壓縮省流量並幫你自動勾選！
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={isScanningPhoto}
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full sm:w-auto text-xs px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:bg-stone-400 text-white font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+          >
+            {isScanningPhoto ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                AI 辨識食材中...
+              </>
+            ) : (
+              <>
+                <Camera className="w-3.5 h-3.5" />
+                {photoPreview ? '換一張照片辨識' : '拍照 / 選擇照片'}
+              </>
+            )}
+          </button>
+        </div>
+
+        {visionMessage && (
+          <div
+            className={`mt-3 text-xs px-3 py-2 rounded-xl flex items-start gap-2 ${
+              visionMessage.type === 'success'
+                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border border-rose-200 text-rose-800'
+            }`}
+          >
+            {visionMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            )}
+            <span>{visionMessage.text}</span>
+          </div>
+        )}
       </div>
 
       {/* Selected Items summary tags */}
@@ -125,7 +293,9 @@ export default function IngredientSelector({
         <div className="flex flex-wrap gap-1.5 border-b border-stone-200 pb-3">
           {INGREDIENT_CATEGORIES.map((cat) => {
             const isCurrent = activeCategory === cat.id;
-            const countInCat = cat.items.filter((i) => selectedIngredients.includes(i)).length;
+            const countInCat = cat.items.filter((i) =>
+              selectedIngredients.includes(i)
+            ).length;
             return (
               <button
                 key={cat.id}
@@ -142,7 +312,9 @@ export default function IngredientSelector({
                 {countInCat > 0 && (
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      isCurrent ? 'bg-orange-500 text-white' : 'bg-stone-300 text-stone-800'
+                      isCurrent
+                        ? 'bg-orange-500 text-white'
+                        : 'bg-stone-300 text-stone-800'
                     }`}
                   >
                     {countInCat}
@@ -158,7 +330,10 @@ export default function IngredientSelector({
           {INGREDIENT_CATEGORIES.map((cat) => {
             if (cat.id !== activeCategory) return null;
             return (
-              <div key={cat.id} className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+              <div
+                key={cat.id}
+                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2"
+              >
                 {cat.items.map((item) => {
                   const isChecked = selectedIngredients.includes(item);
                   return (
@@ -175,7 +350,9 @@ export default function IngredientSelector({
                       <span>{item}</span>
                       <div
                         className={`w-4 h-4 rounded-md flex items-center justify-center transition-colors ${
-                          isChecked ? 'bg-orange-500 text-white' : 'border border-stone-300 bg-white'
+                          isChecked
+                            ? 'bg-orange-500 text-white'
+                            : 'border border-stone-300 bg-white'
                         }`}
                       >
                         {isChecked && <Check className="w-3 h-3 stroke-[3]" />}

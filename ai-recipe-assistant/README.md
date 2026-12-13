@@ -1,83 +1,57 @@
-# 🍳 AI 食譜檢索與創作小助手 (AI Recipe Assistant)
+# 🍳 AI 食譜檢索與創作小助手 (AI Recipe Assistant) v2.0
 
-> 本專案為大學課程「和 AI 一起寫程式」期中專題報告作品。
+> 本專案為大學課程「和 AI 一起寫程式」專題報告作品（從期中 v1.0 迭代升級至期末 v2.0 進階版）。
 
-一個隨時可用、支援手機與電腦 RWD 的智慧 Web 料理小助手。使用者只需輸入或勾選目前冰箱現有的食材與調味料，即可由 AI 自動檢索真實網路料理或創作全新美味食譜！
+一個隨時可用、支援手機與電腦 RWD 的智慧 Web 料理小助手。使用者可透過**拍照辨識、分類勾選或自由文字**輸入現有食材，由 AI 即時檢索真實網路食譜或創作全新美味料理！
 
 ---
 
-## 🌟 核心特色與功能亮點
+## 🌟 v2.0 期末升級亮點功能
 
-### 1. 雙軌食材輸入機制
-* **自由文字補充**：支持輸入如「半顆高麗菜、醬油、蠔油、大蒜」等自訂敘述與精確份量。
-* **分類快速勾選清單**：涵蓋「蔬菜根莖、肉品海鮮、蛋豆奶類、主食穀物、基礎調味、辛香風味」六大常見分類，一鍵即點即選。
-* **口味與料理偏好**：可自訂清淡少油、微辣開胃、減脂高蛋白、快速便當菜等限制。
+### 1. 📸 多模態拍照辨識冰箱食材 (`/api/vision-ingredients`)
+* 手機拍照或上傳食材照片後，前端先以 `<canvas>` 自動縮圖壓縮（長邊 ≤ 1024px）節省流量與 Token。
+* 後端透過 Gemini 多模態視覺辨識食材，自動勾選系統內建分類清單並將特殊材料補充至文字欄。
 
-### 2. 雙模式 AI 智能生成
-* 🌐 **模式 A（網路真實食譜檢索）**：
-  * 參考知名料理平台（如：愛料理 iCook、Cookpad、楊桃美食網、食譜自由配等）之經典熱門配方。
-  * **嚴格標註參考來源出處與外部超連結**，確保料理具備真實可行性。
-* 💡 **模式 B（AI 創意食譜實驗室）**：
-  * 化身米其林創意主廚，根據手邊現有食材大膽激盪，設計出風味平衡且可行的新穎料理。
-  * 附帶主廚點評與美味搭配秘訣。
+### 2. 🌐 真・即時網路食譜檢索（升級模式 A）
+* 後端整合輕量級即時搜尋模組（`src/lib/recipeSearch.ts`），從知名料理網站（愛料理 iCook）擷取 Schema.org `JSON-LD` 真實食譜標題、作者、材料與真實 URL，再交由 AI 結構化整理。
+* 具備 3.5 秒超時防護與無縫降級備援機制。
 
-### 3. 清楚結構化呈現與貼心 UX
-* **材料清晰分離**：清楚區分「🟢 現有食材（已具備）」與「🛒 建議補充材料（若需要）」。
-* **步驟教學與主廚小撇步**：具備料理時間、備料時間、難度星級與烹調 Tip 叮嚀。
-* **一鍵功能**：支援「一鍵複製全文食譜至剪貼簿」與「友善列印/存為 PDF」。
-* **動態 Loading 狀態**：生成期間提供料理小動畫與動態烹調小常識輪播，大幅提升等待體驗。
+### 3. 🍽️ 兩段式「3 道提案挑選」與 💬 AI 主廚即時微調
+* **兩段式挑選**（`/api/recipe/proposals`）：先快速推薦 3 道風格各異的提案，選定後再生成完整步驟，大幅節省等待時間與輸出 Token。
+* **AI 主廚即時微調**（`/api/recipe/refine`）：支援一鍵改為「電鍋 / 氣炸鍋版」、「調整為 4 人份」、「低脂減鹽調整」或自訂替換材料需求。
+
+### 4. 📊 單人份營養估算 ＆ ⏱️ 互動式料理工具（零額外 Token）
+* **營養估算**：同步推算單人份預估熱量、蛋白質、碳水化合物、脂肪與健康點評。
+* **步驟互動倒數計時器**：自動偵測料理步驟中的時間（如 `15 分鐘`、`30 秒`），一鍵啟動倒數並於結束時發出提示音。
+* **備料打勾清單**：點擊任何材料即可劃掉標記，方便備料或採買。
+* **❤️ 我的收藏 ＆ 近期瀏覽**：利用 `localStorage` 保存喜愛食譜與歷史紀錄，離線也能查看。
 
 ---
 
 ## 🛠️ 技術棧 (Tech Stack)
 
-* **前端框架**：[Next.js](https://nextjs.org/) (App Router) + [React](https://react.dev/)
-* **樣式與 RWD**：[Tailwind CSS](https://tailwindcss.com/)
-* **圖示庫**：[Lucide React](https://lucide.dev/)
-* **AI 核心**：Google Gemini API (`gemini-3.5-flash` / `gemini-3.1-flash-lite` 具備自動容錯機制)
+* **前端框架**：Next.js 15 (App Router) + React 19
+* **樣式與 RWD**：Tailwind CSS
+* **圖示庫**：Lucide React
+* **AI 核心**：Google Gemini API（多模態視覺 + 結構化 JSON + 多模型自動降級備援）
 * **資安防護**：後端 Route Handler 隔離敏感金鑰，前端無任何 API Key 暴露風險
-
----
-
-## 🔒 資安與作業規範遵循
-
-1. **環境變數金鑰保護**：本專案嚴格遵守金鑰不寫死原則，API Key 僅透過 `.env.local` 讀取，並已透過 `.gitignore` 排除，保證 push 到 GitHub 時絕對無洩漏疑慮。
-2. **開源規範**：提供 `.env.example` 讓評分者或使用者能夠清楚如何設定環境。
-3. **無個人學號與姓名**：全專案與 Git 提交記錄均無任何個人學號與敏感身分資訊。
 
 ---
 
 ## 🚀 快速開始 (Getting Started)
 
-### 1. 複製專案與安裝依賴
-
 ```bash
-# 安裝相依套件
+# 1. 安裝相依套件
 npm install
-```
 
-### 2. 設定環境變數
-
-複製 `.env.example` 並更名為 `.env.local`：
-
-```bash
-# Windows PowerShell
+# 2. 複製環境變數範本並填入 GEMINI_API_KEY
 cp .env.example .env.local
-```
 
-打開 `.env.local` 填入您的 Gemini API Key：
-```env
-GEMINI_API_KEY=your_actual_gemini_api_key
-```
-> ※ 可於 [Google AI Studio](https://aistudio.google.com/app/apikey) 免費申請 API Key。
-
-### 3. 啟動開發伺服器
-
-```bash
+# 3. 啟動開發伺服器
 npm run dev
 ```
 
-在瀏覽器打開 [http://localhost:3000](http://localhost:3000) 即可開始體驗！
+開啟 [http://localhost:3000](http://localhost:3000) 即可使用。
 
 ---
 
@@ -85,27 +59,33 @@ npm run dev
 
 ```text
 ai-recipe-assistant/
-├── .env.example              # 環境變數設定範本（可上傳至 GitHub）
-├── .env.local                # 實際金鑰存放檔（.gitignore 嚴密防護）
-├── .gitignore                # 排除 node_modules 與 .env*
-├── package.json              # 專案套件設定
-├── README.md                 # 專案完整說明文件
-├── tailwind.config.ts        # Tailwind CSS 主題與調色盤配置
-├── tsconfig.json             # TypeScript 配置
+├── .env.example
+├── .env.local                    # 實際金鑰存放檔（.gitignore 排除，絕不推送 GitHub）
+├── .gitignore
+├── package.json
+├── README.md
 └── src/
     ├── app/
-    │   ├── api/recipe/route.ts  # 後端 AI 安全路由端點（處理模式 A/B）
-    │   ├── globals.css          # 全域樣式與動畫
-    │   ├── layout.tsx           # 根佈局配置
-    │   └── page.tsx             # 主應用頁面
+    │   ├── api/
+    │   │   ├── recipe/route.ts           # 完整食譜生成（整合真實網頁檢索 + 營養估算）
+    │   │   ├── recipe/proposals/route.ts # 兩段式 3 道提案快速生成
+    │   │   ├── recipe/refine/route.ts    # AI 主廚即時微調端點
+    │   │   └── vision-ingredients/route.ts # 多模態冰箱拍照辨識
+    │   └── page.tsx                      # 主頁面與狀態管理
     ├── components/
-    │   ├── Header.tsx           # 頂部導航與資安驗證標章
-    │   ├── ModeSelector.tsx     # 模式 A (真實) / 模式 B (創意) 切換器
-    │   ├── IngredientSelector.tsx # 食材分類勾選與自由輸入區
-    │   ├── LoadingState.tsx     # 生成等待動態與輪播提示
-    │   └── RecipeCard.tsx       # 食譜卡片、材料清單、步驟、來源標註
-    ├── data/
-    │   └── ingredients.ts       # 常見食材分類預設資料庫
-    └── types/
-        └── recipe.ts            # 食譜與資料傳遞型別定義
+    │   ├── Header.tsx                    # 頂部導覽、收藏抽屜入口與資安標章
+    │   ├── ModeSelector.tsx              # 模式 A / 模式 B 切換器
+    │   ├── IngredientSelector.tsx        # 拍照辨識 + 分類勾選 + 自由輸入
+    │   ├── ProposalPicker.tsx            # 3 道候選料理挑選卡片
+    │   ├── RecipeCard.tsx                # 營養標示、打勾清單、計時器、微調區、收藏與列印
+    │   ├── StepTimer.tsx                 # 步驟自動計時器元件
+    │   ├── SavedRecipesDrawer.tsx        # 收藏夾與近期紀錄側邊抽屜
+    │   └── LoadingState.tsx              # 動態載入提示
+    ├── lib/
+    │   ├── gemini.ts                     # 共用 Gemini API 呼叫與多模型容錯核心
+    │   ├── recipeSearch.ts               # 真實食譜網頁 JSON-LD 檢索模組
+    │   ├── image.ts                      # 前端 Canvas 圖片壓縮模組
+    │   └── storage.ts                    # LocalStorage 收藏與歷史紀錄管理
+    ├── data/ingredients.ts
+    └── types/recipe.ts
 ```
